@@ -322,6 +322,29 @@ class DatabaseHelper {
   }
 
   // ==========================================
+  // ANALITIK PRODUK TERLARIS (M15)
+  // ==========================================
+
+  // Produk terlaris berdasarkan total kuantitas terjual (SQL GROUP BY)
+  Future<List<Map<String, dynamic>>> getTopProdukTerlaris({
+    int limit = 5,
+  }) async {
+    final db = await instance.database;
+    final result = await db.rawQuery('''
+      SELECT
+        id_produk,
+        nama_produk,
+        COALESCE(SUM(jumlah_qty), 0) AS total_qty,
+        COALESCE(SUM(subtotal), 0) AS total_omzet
+      FROM detail_transaksi
+      GROUP BY id_produk, nama_produk
+      ORDER BY total_qty DESC, total_omzet DESC
+      LIMIT ?
+    ''', [limit]);
+    return result;
+  }
+
+  // ==========================================
   // CRUD TABEL PELANGGAN (M13)
   // ==========================================
 

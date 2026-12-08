@@ -205,7 +205,7 @@ class _FormKaryawanPageState extends State<FormKaryawanPage> {
 
               // 3. Dropdown peran
               DropdownButtonFormField<String>(
-                value: _peranTerpilih,
+                initialValue: _peranTerpilih,
                 decoration: InputDecoration(
                   labelText: 'Peran / Jabatan Toko',
                   prefixIcon: const Icon(Icons.work_outline),

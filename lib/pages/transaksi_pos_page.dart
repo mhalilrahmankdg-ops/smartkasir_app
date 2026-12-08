@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/database_helper.dart';
+import '../helpers/thermal_receipt_helper.dart';
 import '../models/produk.dart';
 import '../models/pelanggan.dart';
 import '../models/cart_item.dart';
@@ -176,7 +177,7 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
               children: [
                 CircleAvatar(
                   radius: 16,
-                  backgroundColor: const Color(0xFF1E3A8A).withOpacity(0.1),
+                  backgroundColor: const Color(0xFF1E3A8A).withValues(alpha: 0.1),
                   child: const Icon(
                     Icons.badge_outlined,
                     size: 18,
@@ -479,7 +480,7 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
         color: Colors.white,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.08),
+            color: Colors.black.withValues(alpha: 0.08),
             blurRadius: 10,
             offset: const Offset(0, -3),
           ),
@@ -650,7 +651,7 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
                       child: ListView.separated(
                         shrinkWrap: true,
                         itemCount: _cart.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (context, index) {
                           final item = _cart.values.elementAt(index);
                           return Padding(
@@ -839,7 +840,7 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1E3A8A).withOpacity(0.08),
+                        color: const Color(0xFF1E3A8A).withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Column(
@@ -1034,7 +1035,7 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
     try {
       final nomorFaktur = await DatabaseHelper.instance.generateNomorFaktur();
 
-      // Nota induk
+      // Nota induk (nama kasir dan pelanggan ikut dicatat untuk struk thermal)
       final trx = Transaksi(
         nomorFaktur: nomorFaktur,
         tanggalTransaksi: DateTime.now().toIso8601String(),
@@ -1046,6 +1047,8 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
         nominalKembali: kembali,
         metodePembayaran: metode,
         statusTransaksi: 'SELESAI',
+        namaKaryawan: _activeCashierName,
+        namaPelanggan: namaPelanggan,
       );
 
       // Rincian barang (idTransaksi diisi otomatis saat disimpan)
@@ -1064,14 +1067,7 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
       await DatabaseHelper.instance.simpanTransaksi(trx, details);
 
       if (!mounted) return;
-      _tampilkanStruk(
-        nomorFaktur: nomorFaktur,
-        namaPelanggan: namaPelanggan,
-        totalBelanja: totalBelanja,
-        nominalBayar: nominalBayar,
-        kembali: kembali,
-        metode: metode,
-      );
+      _tampilkanStruk(trx: trx, details: details);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1083,14 +1079,10 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
     }
   }
 
-  // Struk digital setelah transaksi berhasil
+  // Struk digital setelah transaksi berhasil (dengan tombol Struk Thermal 58mm)
   void _tampilkanStruk({
-    required String nomorFaktur,
-    required String namaPelanggan,
-    required double totalBelanja,
-    required double nominalBayar,
-    required double kembali,
-    required String metode,
+    required Transaksi trx,
+    required List<DetailTransaksi> details,
   }) {
     showDialog(
       context: context,
@@ -1108,22 +1100,22 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'No Faktur: $nomorFaktur',
+              'No Faktur: ${trx.nomorFaktur}',
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             Text(
               'Waktu: ${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}',
             ),
-            Text('Kasir: $_activeCashierName'),
-            Text('Pelanggan: $namaPelanggan'),
-            Text('Metode: $metode'),
+            Text('Kasir: ${trx.namaKaryawan ?? "-"}'),
+            Text('Pelanggan: ${trx.namaPelanggan ?? "Pelanggan Umum"}'),
+            Text('Metode: ${trx.metodePembayaran}'),
             const Divider(),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text('Total Belanja:'),
                 Text(
-                  _currency.format(totalBelanja),
+                  _currency.format(trx.totalBelanja),
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               ],
@@ -1132,7 +1124,7 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text('Uang Bayar:'),
-                Text(_currency.format(nominalBayar)),
+                Text(_currency.format(trx.nominalBayar)),
               ],
             ),
             Row(
@@ -1140,7 +1132,7 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
               children: [
                 const Text('Uang Kembali:'),
                 Text(
-                  _currency.format(kembali),
+                  _currency.format(trx.nominalKembali),
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     color: Colors.green,
@@ -1151,6 +1143,22 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
           ],
         ),
         actions: [
+          // Preview, salin, kirim WA, dan cetak struk thermal 58mm (M15)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.print_outlined, size: 18),
+            label: const Text('Struk Thermal 58mm'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF1E3A8A),
+              side: const BorderSide(color: Color(0xFF1E3A8A)),
+            ),
+            onPressed: () {
+              ThermalReceiptHelper.showThermalPreviewDialog(
+                ctx,
+                transaksi: trx,
+                details: details,
+              );
+            },
+          ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF1E3A8A),

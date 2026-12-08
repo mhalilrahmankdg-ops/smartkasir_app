@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import '../models/produk.dart';
 import '../helpers/database_helper.dart';
+import '../helpers/thermal_receipt_helper.dart';
 
 // Form dwifungsi: Tambah Produk Baru (produk == null) ATAU Edit Produk
 class FormProdukPage extends StatefulWidget {
@@ -24,7 +27,18 @@ class _FormProdukPageState extends State<FormProdukPage> {
   final _diskonController = TextEditingController(text: '0');
 
   String _kategoriTerpilih = 'Makanan';
-  final List<String> _kategoriList = ['Makanan', 'Minuman', 'Snack', 'Dessert', 'Lainnya'];
+  final List<String> _kategoriList = [
+    'Makanan',
+    'Minuman',
+    'Snack',
+    'Dessert',
+    'Lainnya',
+  ];
+
+  // Pemilih foto dan alamat gambar produk (Base64 dari kamera/galeri, atau URL)
+  final ImagePicker _imagePicker = ImagePicker();
+  String _gambarUrl =
+      'https://images.unsplash.com/photo-1541167760496-1628856ab772?w=500';
 
   bool _sedangMenyimpan = false;
 
@@ -45,10 +59,48 @@ class _FormProdukPageState extends State<FormProdukPage> {
       _hargaJualController.text = p.hargaJual.toInt().toString();
       _stokController.text = p.stok.toString();
       _diskonController.text = p.diskonPersen.toString();
+      _gambarUrl = p.gambarUrl;
     } else {
       // Mode Tambah: buat kode produk otomatis
       _kodeController.text =
           'PRD-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+    }
+  }
+
+  // Ambil foto produk dari kamera atau galeri, lalu simpan sebagai Base64
+  Future<void> _ambilFotoProduk(ImageSource source) async {
+    try {
+      final XFile? pickedFile = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 480,
+        maxHeight: 480,
+        imageQuality: 75,
+      );
+      if (pickedFile == null) return;
+
+      final bytes = await pickedFile.readAsBytes();
+      final b64Str = base64Encode(bytes);
+
+      if (!mounted) return;
+      setState(() {
+        _gambarUrl = 'data:image/jpeg;base64,$b64Str';
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Foto produk berhasil diambil dan dikompresi!'),
+          backgroundColor: Color(0xFF1E3A8A),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mengambil foto: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
@@ -83,9 +135,7 @@ class _FormProdukPageState extends State<FormProdukPage> {
         hargaBeli: beli,
         hargaJual: jual,
         stok: stok,
-        gambarUrl: _isEditMode
-            ? widget.produk!.gambarUrl
-            : 'https://images.unsplash.com/photo-1541167760496-1628856ab772?w=500',
+        gambarUrl: _gambarUrl,
         diskonPersen: diskon,
       );
 
@@ -173,6 +223,88 @@ class _FormProdukPageState extends State<FormProdukPage> {
               ),
               const SizedBox(height: 20),
 
+              // Kartu preview dan pengambilan foto produk
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(
+                          Icons.camera_alt_outlined,
+                          size: 18,
+                          color: Color(0xFF1E3A8A),
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          'Foto Visual Produk (Kamera / Galeri)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: Color(0xFF1E3A8A),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: ThermalReceiptHelper.buildProductImage(
+                        _gambarUrl,
+                        height: 145,
+                        width: double.infinity,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.photo_camera, size: 18),
+                            label: const Text(
+                              'Kamera',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF1E3A8A),
+                              side: const BorderSide(color: Color(0xFF1E3A8A)),
+                            ),
+                            onPressed: () =>
+                                _ambilFotoProduk(ImageSource.camera),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            icon: const Icon(
+                              Icons.photo_library_outlined,
+                              size: 18,
+                            ),
+                            label: const Text(
+                              'Galeri Foto',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF1E3A8A),
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: () =>
+                                _ambilFotoProduk(ImageSource.gallery),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
               // 1. Kode SKU (terkunci saat mode edit)
               TextFormField(
                 controller: _kodeController,
@@ -211,7 +343,7 @@ class _FormProdukPageState extends State<FormProdukPage> {
 
               // 3. Dropdown kategori
               DropdownButtonFormField<String>(
-                value: _kategoriTerpilih,
+                initialValue: _kategoriTerpilih,
                 decoration: InputDecoration(
                   labelText: 'Kelompok Kategori',
                   prefixIcon: const Icon(Icons.category_outlined),
@@ -287,7 +419,7 @@ class _FormProdukPageState extends State<FormProdukPage> {
               ),
               const SizedBox(height: 16),
 
-              // 5. Stok & diskon
+              // 5. Stok & diskon (maksimal 50%)
               Row(
                 children: [
                   Expanded(
@@ -363,7 +495,9 @@ class _FormProdukPageState extends State<FormProdukPage> {
                               : Icons.save_outlined,
                         ),
                   label: Text(
-                    _isEditMode ? 'PERBARUI DATA PRODUK' : 'SIMPAN PRODUK KE DATABASE',
+                    _isEditMode
+                        ? 'PERBARUI DATA PRODUK'
+                        : 'SIMPAN PRODUK KE DATABASE',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 15,

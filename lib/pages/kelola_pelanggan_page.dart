@@ -156,7 +156,7 @@ class _KelolaPelangganPageState extends State<KelolaPelangganPage> {
               children: [
                 CircleAvatar(
                   radius: 20,
-                  backgroundColor: const Color(0xFF1E3A8A).withOpacity(0.1),
+                  backgroundColor: const Color(0xFF1E3A8A).withValues(alpha: 0.1),
                   child: Text(
                     p.namaPelanggan.isNotEmpty
                         ? p.namaPelanggan[0].toUpperCase()
@@ -194,7 +194,7 @@ class _KelolaPelangganPageState extends State<KelolaPelangganPage> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0D9488).withOpacity(0.12),
+                    color: const Color(0xFF0D9488).withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(color: const Color(0xFF0D9488)),
                   ),
